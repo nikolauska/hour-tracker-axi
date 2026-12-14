@@ -2,14 +2,19 @@ import type { AxiCliCommand } from "axi-sdk-js";
 import { parseCommand } from "../args.js";
 import { eventsPath, loadSettings } from "../config.js";
 import { notFound, validation } from "../errors.js";
-import { appendEvent, readEvents, type NoteEvent } from "../events.js";
+import { requireTask, selectSession, tasksOf, taskSwitches } from "../tasks.js";
+import { kinds, appendEvent, readEvents, type NoteEvent } from "../events.js";
 import { detectProject } from "../project.js";
 import { anchorOf, blockForNote, projectName } from "../blocks.js";
 import { findBlock, stateFrom, type Deps } from "../state.js";
 
 export const NOTE_HELP = [
   'usage: hours-axi note "<what>" [--ref <ticket>] [--block <id>] [--project <name>]',
+  '       hours-axi note "<what>" [--task <id>] [--kind <kind>] [--ref <ticket>] [--session <id>]',
   "flags:",
+  "  --task <id>: Internal task history only, separate from block notes. Defaults to progress.",
+  "  --kind <kind>: intent, progress, finding, outcome, blocked or decision. Uses the selected task when --task is omitted.",
+  "  --session <id>: Select a session for --kind when several are active.",
   "  --ref <ticket>: Ticket or issue id shown next to the note in reports, e.g. ABC-123",
   "  --block <id>: Label a specific block (ids from `hours-axi` or `hours-axi blocks`) instead of the current one",
   "  --project <name>: Repo or report name the note belongs to; defaults to the current directory's project",
@@ -23,6 +28,9 @@ export const NOTE_HELP = [
 export function noteCommand(deps: Deps): AxiCliCommand<undefined> {
   return (args) => {
     const { positionals, flags } = parseCommand("note", args, {
+      task: { type: "string" },
+      kind: { type: "string" },
+      session: { type: "string" },
       ref: { type: "string" },
       block: { type: "string" },
       project: { type: "string" },
@@ -34,6 +42,44 @@ export function noteCommand(deps: Deps): AxiCliCommand<undefined> {
     // Read once; blocks are only built before the write when a --block id needs checking.
     const settings = loadSettings(deps.env);
     const events = readEvents(eventsPath(deps.env));
+    if (flags.task !== undefined || flags.kind !== undefined || flags.session !== undefined) {
+      const hint = "Run `hours-axi note --help`";
+      if (
+        blockId ||
+        (flags.task !== undefined && (flags.session !== undefined || flags.project !== undefined))
+      )
+        validation("choose either a task id or a session, without --block", hint);
+      const kind = kinds.find((k) => k === (flags.kind ?? "progress"));
+      if (!kind) validation("unknown note kind", hint);
+      const state = stateFrom(settings, events);
+      const tasks = tasksOf(state);
+      let id = flags.task as string | undefined;
+      if (id === undefined) {
+        const project = flags.project
+          ? projectName(settings, String(flags.project))
+          : projectName(settings, detectProject(deps.cwd).project, deps.cwd);
+        const session = selectSession(
+          state,
+          project,
+          deps.now(),
+          (flags.session as string | undefined) ?? deps.env.HOURS_AXI_SESSION_ID,
+        );
+        id = session && taskSwitches(tasks, events).get(project)?.get(session)?.at(-1)?.task;
+      }
+      if (!id) validation("no selected task", "Run `hours-axi task list` and specify --task <id>");
+      requireTask(tasks, id);
+      appendEvent(eventsPath(deps.env), {
+        v: 1,
+        type: "task",
+        action: "note",
+        id,
+        ts: new Date(deps.now()).toISOString(),
+        kind,
+        text,
+        ref: flags.ref as string | undefined,
+      });
+      return { task: id, kind, noted: text };
+    }
     const target = blockId ? findBlock(stateFrom(settings, events), blockId) : undefined;
     if (blockId && !target) {
       notFound(`no block ${blockId}`, "Run `hours-axi blocks` to list block ids");

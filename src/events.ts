@@ -78,7 +78,24 @@ export interface AddEvent {
   ref?: string;
 }
 
+export const kinds = ["intent", "progress", "finding", "outcome", "blocked", "decision"] as const;
+export type TaskEvent = { v: 1; ts: string; type: "task"; id: string } & (
+  | {
+      action: "start";
+      title: string;
+      project: string;
+      cwd?: string;
+      ref?: string;
+      session?: string;
+    }
+  | { action: "resume"; session?: string }
+  | { action: "done" }
+  | { action: "describe"; text: string }
+  | { action: "note"; text: string; kind: (typeof kinds)[number]; ref?: string }
+);
+
 export type HoursEvent =
+  | TaskEvent
   | ActivityEvent
   | NoteEvent
   | EditEvent

@@ -1,3 +1,4 @@
+import { tasksOf, taskSwitches, summary } from "../tasks.js";
 import { loadState, type Deps } from "../state.js";
 import { hookStatus } from "./setup.js";
 import { clock, dayKey, duration } from "../time.js";
@@ -37,7 +38,17 @@ export function home(deps: Deps): Record<string, unknown> {
     -Infinity,
   );
 
+  const tasks = tasksOf(state);
+  const selected =
+    active?.session &&
+    taskSwitches(tasks, state.events).get(active.project)?.get(active.session)?.at(-1)?.task;
+  const current = selected ? tasks.get(selected) : undefined;
   const help: string[] = [];
+  help.push(
+    current
+      ? 'Run `hours-axi note "<result>" --kind outcome` to record a task result'
+      : "Run `hours-axi task list --active` to find work to resume",
+  );
   // Only inside Claude Code: this very session should have just been recorded, while in a
   // plain terminal a quiet stretch is normal.
   const silent = deps.env.CLAUDECODE === "1" && hooks === "installed" && !(now - last <= gap);
@@ -69,6 +80,7 @@ export function home(deps: Deps): Record<string, unknown> {
         }
       : {}),
     total: duration(total),
+    ...(current ? { currentTask: summary(current) } : {}),
     active: active
       ? {
           id: active.id,

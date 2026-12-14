@@ -1,3 +1,4 @@
+import { TASK_HELP } from "./task.js";
 import { ADD_HELP } from "./add.js";
 import { BLOCKS_HELP } from "./blocks.js";
 import { DROP_HELP, EDIT_HELP, RESTORE_HELP } from "./edit.js";
@@ -8,6 +9,8 @@ import { SETUP_HELP } from "./setup.js";
 // Agent-facing usage lives here, not in the skill, so it can't drift from what the CLI does.
 const COMMANDS: Record<string, string> = {
   "(none)": "Show today's tracked time, the running block, and blocks without a note",
+  "task <action>":
+    "Find, start, resume or complete work across sessions. See hours-axi task --help",
   'note "<what>"':
     "Describe the work in the current block (agents: run at task start, on direction change, and at the end)",
   "blocks [--day <day>] [--all]":
@@ -26,8 +29,9 @@ const COMMANDS: Record<string, string> = {
 
 const NOTES = [
   "Working time is recorded automatically by Claude Code hooks; there is no timer to start or stop",
-  "Agents: the useful part is the note. Run `hours-axi note` when a task starts, when it changes direction, and once at the end with a one-line summary",
-  "Notes end up in the user's hour report: plain outcome-focused words, a ticket id via --ref when there is one, no secrets",
+  "Agents: check task list before creating a task. Resume existing work and record an outcome with note --kind outcome before task done",
+  "Use note --kind intent at task start, --kind progress on changes, and --kind outcome for results",
+  "Plain block notes end up in the user's hour report: plain outcome-focused words, a ticket id via --ref when there is one, no secrets",
   "A block is a stretch of activity in one session; pauses longer than the idle gap (default 15 min) end it",
   "edit, drop, restore, add and setup change the user's hours or settings: run them only when the user asks",
   "Empty results say so with their scope, e.g. `0 blocks on <day>`",
@@ -56,6 +60,7 @@ export function topLevelHelp(): string {
 }
 
 const COMMAND_HELP: Record<string, string> = {
+  task: TASK_HELP,
   setup: SETUP_HELP,
   add: ADD_HELP,
   edit: EDIT_HELP,

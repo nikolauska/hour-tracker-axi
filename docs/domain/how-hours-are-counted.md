@@ -62,3 +62,9 @@ Drops recorded by older versions only remember the block id. If that block disap
 ## What is not counted
 
 Only time an agent was active, plus time you add by hand. Work done without an agent (reading, reviewing, thinking, meetings) is invisible until you add it. The report is a strong starting point, not a complete record by itself.
+
+## Tasks
+
+Tasks are reusable across sessions. Start or resume selects one task for a session in a project. With one recent session the CLI selects it automatically. With several, specify a session id. Without recent activity or an explicit session, the task is saved but needs a resume before it can receive time. Switching leaves previous tasks open. Completing a task clears its selection in every session.
+
+Task actions never count as activity. A note with a kind or task id belongs to task history, even if there is no block. A plain note still labels a block.

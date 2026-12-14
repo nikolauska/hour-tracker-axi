@@ -27,3 +27,7 @@ Directory paths and branch names can say more than you might expect, like a clie
 ## Turning it off
 
 `hours-axi setup claude --remove` stops recording. Deleting the data folder removes everything that was recorded.
+
+## Task history
+
+Starting a task saves its id, title, project, optional ticket, and the working directory when the project was detected. Starting and resuming can record a session id. Completions, customer descriptions and typed notes are separate timestamped events. Task notes are internal summaries, available through task history. They stay out of ordinary block notes and customer descriptions. Keep secrets out of both.
