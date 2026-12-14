@@ -2,12 +2,13 @@ import type { AxiCliCommand } from "axi-sdk-js";
 import { parseCommand } from "../args.js";
 import { validation } from "../errors.js";
 import { projectName } from "../blocks.js";
+import { taskCsv, taskReport } from "../task-report.js";
 import { buildReport, byProject, toCsv, toProjectCsv } from "../report.js";
 import { loadState, type Deps } from "../state.js";
 import { addDays, dayKey, duration, monthRange, parseDay, weekStart } from "../time.js";
 
 export const REPORT_HELP = [
-  "usage: hours-axi report [--week | --last-week | --month [YYYY-MM] | --last-month | --day <day> | --from <day> --to <day>] [--project <name>] [--by day|project] [--format toon|csv]",
+  "usage: hours-axi report [--week | --last-week | --month [YYYY-MM] | --last-month | --day <day> | --from <day> --to <day>] [--project <name>] [--by day|project|task] [--detail] [--format toon|csv]",
   "flags:",
   "  --week: This Monday-to-Sunday week (default)",
   "  --last-week: The previous Monday-to-Sunday week",
@@ -16,7 +17,8 @@ export const REPORT_HELP = [
   "  --day <day>: One day: today, yesterday or YYYY-MM-DD",
   "  --from <day> --to <day>: Inclusive range of local days",
   "  --project <name>: Only this project; the repo name or the report name from config",
-  "  --by day|project: One row per day and project (default), or totals per project",
+  "  --by day|project|task: Daily project rows (default), project totals or task totals including unassigned time",
+  "  --detail: Task totals plus daily shares, internal notes and review issues (TOON only). Never send directly to customers.",
   "  --format toon|csv: csv prints the same rows for pasting into a reporting tool",
   "notes:",
   "  hours are rounded per day and project to the configured step (default 15 min, to the nearest step unless roundMode is up); exact is the unrounded sum",
@@ -35,6 +37,7 @@ export function reportCommand(deps: Deps): AxiCliCommand<undefined> {
       day: { type: "string" },
       from: { type: "string" },
       to: { type: "string" },
+      detail: { type: "boolean" },
       by: { type: "string" },
       format: { type: "string" },
       project: { type: "string" },
@@ -42,17 +45,34 @@ export function reportCommand(deps: Deps): AxiCliCommand<undefined> {
     if (positionals.length)
       validation(`unexpected argument: ${positionals[0]}`, "Run `hours-axi report --help`");
     const [from, to] = range(flags, deps.now());
-    const by = (flags.by as string | undefined) ?? "day";
+    const by = flags.by ?? (flags.detail ? "task" : "day");
     const format = (flags.format as string | undefined) ?? "toon";
-    if (by !== "day" && by !== "project")
-      validation("--by must be day or project", "Run `hours-axi report --by project`");
+    if (by !== "day" && by !== "project" && by !== "task")
+      validation("--by must be day, project or task", "Run `hours-axi report --by project`");
     if (format !== "toon" && format !== "csv")
       validation("--format must be toon or csv", "Run `hours-axi report --format csv`");
 
+    if (flags.detail && (by !== "task" || format !== "toon"))
+      validation(
+        "--detail needs task grouping and TOON",
+        "Run `hours-axi report --last-month --detail`",
+      );
     const state = loadState(deps);
     const project =
       flags.project === undefined ? undefined : projectName(state.settings, String(flags.project));
     const report = buildReport(state, from, to, project);
+    if (by === "task") {
+      const result = taskReport(state, report.rows, from, to);
+      if (format === "csv") return taskCsv(result.rows);
+      if (result.rows.length)
+        return {
+          range: { from, to },
+          ...(project === undefined ? {} : { project }),
+          total: { hours: report.totalHours, exact: duration(report.exactMs) },
+          ...(flags.detail ? result : { rows: result.rows }),
+          help: ["Run `hours-axi task show <id> --history` for context across months"],
+        };
+    }
     if (format === "csv")
       return by === "project" ? toProjectCsv(byProject(report.rows)) : toCsv(report.rows);
 

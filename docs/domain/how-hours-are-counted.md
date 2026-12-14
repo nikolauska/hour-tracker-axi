@@ -68,3 +68,11 @@ Only time an agent was active, plus time you add by hand. Work done without an a
 Tasks are reusable across sessions. Start or resume selects one task for a session in a project. With one recent session the CLI selects it automatically. With several, specify a session id. Without recent activity or an explicit session, the task is saved but needs a resume before it can receive time. Switching leaves previous tasks open. Completing a task clears its selection in every session.
 
 Task actions never count as activity. A note with a kind or task id belongs to task history, even if there is no block. A plain note still labels a block.
+
+### Reporting tasks
+
+Use `hours-axi report --last-month --by task` for totals or `hours-axi report --last-month --detail` for an internal review. The detailed view links daily task shares to block ids, includes block notes and tickets, and shows typed notes recorded in the selected period for tasks with time there. Descriptions and status reflect the latest task state. Review flags identify unassigned time, missing descriptions and tasks without an outcome in the period.
+
+A selection applies from its timestamp until another selection in the same project and session or completion. It can span idle gaps, but only recorded work counts. Older blocks, manual entries and stretches with no selection appear as unassigned. A task switch splits the activity before applying overlap rules. Corrections and dropped blocks affect the result just as in ordinary reports.
+
+Each rounded daily project total is divided into whole rounding steps in proportion to credited time. Tasks receive their whole steps first, then leftover steps go to the largest fractional shares, breaking ties in row order. Displayed hundredths of an hour are distributed the same way so the rows add up. A short task may receive zero rounded hours. Check the unrounded durations before invoicing.

@@ -85,7 +85,7 @@ export function toProjectCsv(rows: ReturnType<typeof byProject>): string {
   return lines.join("\n");
 }
 
-function csvCell(value: string): string {
+export function csvCell(value: string): string {
   return /[",\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 }
 
