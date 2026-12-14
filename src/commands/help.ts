@@ -17,6 +17,7 @@ const COMMANDS: Record<string, string> = {
     "List a day's blocks with ids, times, notes and refs; --all includes dropped ones",
   "report [--week|--last-week|--month [YYYY-MM]|--last-month|--day|--from --to] [--project] [--customer] [--billable] [--by] [--detail] [--format]":
     "Rounded hours per day and project, as TOON or pasteable CSV",
+  "report pdf|work": "Write a customer PDF or hours-pdf work file locally with --out",
   "report save|show|diff":
     "Save a monthly customer report only when asked, read it or compare later corrections",
   "edit <id> [--start] [--end] [--project] [--note] [--ref]":

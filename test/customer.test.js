@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -110,4 +111,31 @@ test("monthly snapshots survive corrections and removed configuration without be
     (await s.cli("report", "show", "--customer", "../alpha", "--last-month")).exitCode,
     2,
   );
+});
+
+test("PDF work entries use only customer descriptions and never replace files", async () => {
+  const s = fixture();
+  const block = await meeting(s, "alpha", "09:00", "10:00");
+  await run(s, "task", "start", "Private title");
+  const id = readEvents(s.eventsFile).at(-1).id;
+  const args = ["--customer", "alpha", "--last-month"];
+  assert.equal((await s.cli("report", "pdf", ...args, "--out", "test.pdf")).exitCode, 2);
+  await run(s, "task", "assign", id, "--block", block);
+  await run(s, "task", "describe", id, "Planning");
+  await run(s, "report", "save", ...args);
+  await run(s, "task", "describe", id, "Changed");
+  const work = ["report", "work", ...args, "--saved", "--out", "work.json"];
+  await run(s, ...work);
+  const data = JSON.parse(readFileSync(join(s.root, "alpha", "work.json"), "utf8"));
+  assert.deepEqual(data.entries, [
+    {
+      date: "2026-11-02",
+      project: "A",
+      hours: 1,
+      notes: "",
+      refs: "",
+      tasks: [{ description: "Planning", hours: 1 }],
+    },
+  ]);
+  assert.equal((await s.cli(...work)).exitCode, 2);
 });

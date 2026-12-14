@@ -13,6 +13,8 @@ export const REPORT_HELP = [
   "usage: hours-axi report [--week | --last-week | --month [YYYY-MM] | --last-month | --day <day> | --from <day> --to <day>] [--project <name>] [--customer <id>] [--billable] [--by day|project|task|customer] [--detail] [--format toon|csv]",
   "       hours-axi report save|show|diff --customer <id> (--month YYYY-MM | --last-month)",
   "  save [--billable] freezes monthly lines locally once, only when asked. show [--saved] reads them. diff compares with live data using the saved billing scope.",
+  "       hours-axi report pdf|work --customer <id> (--month YYYY-MM | --last-month) [--saved | --billable] --out <file>",
+  "  pdf uses Typst and requires descriptions. work writes hours-pdf JSON with blanks for review. Both include all time unless filtered or saved.",
   "flags:",
   "  --week: This Monday-to-Sunday week (default)",
   "  --last-week: The previous Monday-to-Sunday week",

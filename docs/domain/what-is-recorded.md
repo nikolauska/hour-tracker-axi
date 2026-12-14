@@ -37,3 +37,9 @@ Task updates store category, billing choices and block assignments in the local 
 ## Saved reports
 
 When explicitly requested, `report save --customer alpha --last-month` writes a local snapshot under `reports/alpha/YYYY-MM.json` in the data directory. It records the customer, billing scope, rounding settings, task descriptions, daily allocations, block ids and totals. It excludes internal notes and task titles. Saving never overwrites an existing month. Use `report show` with the same customer and month to read it even if the configuration changes. Use `report diff` to compare against current data. Changed lines appear as a removal and an addition.
+
+## Customer exports
+
+Use `hours-axi report pdf --customer alpha --last-month --out alpha.pdf` with Typst installed. It includes all tracked time by default. Use `--billable` to apply billing choices or `--saved` to reproduce a snapshot. Positive lines need customer-facing descriptions. Review project names and descriptions before sharing. Neither internal notes nor ticket ids are included.
+
+For the existing hours-pdf template, use `hours-axi report work --customer alpha --last-month --out work.json`. The file already contains the daily task splits. Fill any blank descriptions before rendering. The separate renderer checks against current unfiltered hours and requires matching customer ids, project names and rounding steps. Use the built-in PDF command if filtered or saved hours differ from the live report. Neither export replaces an existing file.
