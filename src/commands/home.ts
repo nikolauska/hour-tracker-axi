@@ -1,6 +1,6 @@
 import { projectName } from "../blocks.js";
 import { detectProject } from "../project.js";
-import { tasksOf, taskSwitches, summary } from "../tasks.js";
+import { recentSessions, tasksOf, taskSwitches, summary } from "../tasks.js";
 import { loadState, type Deps } from "../state.js";
 import { hookStatus } from "./setup.js";
 import { clock, dayKey, duration } from "../time.js";
@@ -47,8 +47,9 @@ export function home(deps: Deps): Record<string, unknown> {
     .sort((a, b) => Date.parse(b.history.at(-1)!.ts) - Date.parse(a.history.at(-1)!.ts))
     .slice(0, 5)
     .map(summary);
+  const candidates = recentSessions(state, project, now);
   const session =
-    deps.env.HOURS_AXI_SESSION_ID ?? (active?.project === project ? active.session : undefined);
+    deps.env.HOURS_AXI_SESSION_ID ?? (candidates.length === 1 ? candidates[0] : undefined);
   const selected =
     session && taskSwitches(tasks, state.events).get(project)?.get(session)?.at(-1)?.task;
   const current = selected ? tasks.get(selected) : undefined;

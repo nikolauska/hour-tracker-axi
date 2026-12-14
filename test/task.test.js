@@ -160,3 +160,27 @@ test("detailed reports preserve historical block evidence and respect correction
   await s.cli("drop", id);
   assert.match((await s.cli(...args)).output, /0 tracked hours/);
 });
+
+test("home and task history use credited activity and ignore ended sessions", async () => {
+  const s = sandbox("2026-11-02T09:00Z");
+  s.append({
+    type: "activity",
+    v: 1,
+    event: "SessionEnd",
+    session: "old",
+    project: "alpha",
+    cwd: s.root,
+    ts: "2026-11-02T08:59Z",
+  });
+  s.ping("a", "2026-11-02T09:00Z");
+  const id = await start(s, "Planning");
+  assert.match((await s.cli()).output, /currentTask:/);
+  s.ping("b", "2026-11-02T09:00Z");
+  assert.doesNotMatch((await s.cli()).output, /currentTask:/);
+  s.ping("a", "2026-11-02T09:10Z");
+  s.ping("b", "2026-11-02T09:10Z");
+  const { output } = await s.cli("task", "show", id);
+  assert.match(output, /tracked: 5m/);
+  assert.match(output, /firstActivity: 2026-11-02/);
+  assert.match(output, /lastActivity: 2026-11-02/);
+});

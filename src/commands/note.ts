@@ -20,8 +20,8 @@ export const NOTE_HELP = [
   "  --project <name>: Repo or report name the note belongs to; defaults to the current directory's project",
   "notes:",
   "  Run it when you start a task or its direction changes, and once at the end with a one-line summary",
-  "  Notes end up in the user's hour report: describe the outcome in plain words, no secrets or file contents",
-  "  Without --block the note joins the current block of this project; repeating the same text is a no-op",
+  "  Keep secrets out of all notes. Plain notes appear in daily reports, typed notes in internal task history and --detail",
+  "  Without --block a plain note joins the current block of this project; repeating the same text is a no-op",
   "",
 ].join("\n");
 

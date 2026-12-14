@@ -1,6 +1,6 @@
 import { projectName } from "./blocks.js";
 import type { State } from "./state.js";
-import type { TaskEvent } from "./events.js";
+import type { ActivityEvent, TaskEvent } from "./events.js";
 import { notFound, validation } from "./errors.js";
 
 export interface Task {
@@ -53,18 +53,21 @@ export function requireTask(tasks: Map<string, Task>, id: string) {
 }
 
 export function recentSessions(state: State, project: string, now: number) {
-  const sessions = new Set<string>();
+  // An ended session or one that moved to another project is no longer
+  // a candidate, even while its earlier activity is inside the idle gap.
+  const latest = new Map<string, ActivityEvent>();
   for (const e of state.events) {
     if (e.type !== "activity") continue;
     const age = now - Date.parse(e.ts);
-    if (
-      age >= 0 &&
-      age <= state.settings.idleGapMinutes * 60000 &&
-      projectName(state.settings, e.project, e.cwd) === project
-    )
-      sessions.add(e.session);
+    if (age < 0 || age > state.settings.idleGapMinutes * 60000) continue;
+    const previous = latest.get(e.session);
+    if (!previous || Date.parse(previous.ts) <= Date.parse(e.ts)) latest.set(e.session, e);
   }
-  return [...sessions];
+  return [...latest.values()]
+    .filter(
+      (e) => e.event !== "SessionEnd" && projectName(state.settings, e.project, e.cwd) === project,
+    )
+    .map((e) => e.session);
 }
 
 export function selectSession(state: State, project: string, now: number, explicit?: string) {

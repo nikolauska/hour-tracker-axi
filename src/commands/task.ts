@@ -1,3 +1,5 @@
+import { taskAllocations } from "../task-report.js";
+import { duration } from "../time.js";
 import { randomUUID } from "node:crypto";
 import type { AxiCliCommand } from "axi-sdk-js";
 import { parseCommand } from "../args.js";
@@ -20,6 +22,7 @@ export const TASK_HELP =
     "  link <id> --pr <number> | --commit <hash> | --ticket <id>  Save a reference without fetching it",
     "  update <id> [--category <text>] [--billable true|false|default]  Only change billing when asked",
     "  assign <id> --block <id> [--clear]  Override a whole block, including manual time, only when asked",
+    "show includes the first and last credited days and total unrounded time across all months.",
     "Find existing tasks first. Start or resume selects work in one session without starting a timer.",
     "Use --session or HOURS_AXI_SESSION_ID when multiple sessions are active. With no recent session, resume once tracking starts.",
     "Switching leaves the previous task open. done closes the task across sessions. resume reopens it.",
@@ -107,8 +110,14 @@ export function taskCommand(deps: Deps): AxiCliCommand<undefined> {
       if (!id || (action === "describe" ? !rest.join(" ").trim() : rest.length))
         validation("expected task id and valid arguments", hint);
       const task = requireTask(tasks, id);
-      if (action === "show")
+      if (action === "show") {
+        const credit = taskAllocations(state).filter((a) => a.task === id);
+        const ms = credit.reduce((sum, a) => sum + a.ms, 0);
         return {
+          firstActivity: credit.at(0)?.day ?? "none",
+          lastActivity: credit.at(-1)?.day ?? "none",
+          tracked: duration(ms),
+          trackedHours: Math.round(ms / 36000) / 100,
           ...summary(task),
           category: task.category,
           billable: task.billable ?? "default",
@@ -134,6 +143,7 @@ export function taskCommand(deps: Deps): AxiCliCommand<undefined> {
               }
             : {}),
         };
+      }
       if (action === "link") {
         const kind = flags.pr ? "pr" : flags.ticket ? "ticket" : "commit";
         const ref = String(flags[kind]);
