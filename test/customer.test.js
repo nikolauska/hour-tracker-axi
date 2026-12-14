@@ -77,3 +77,37 @@ test("links are searchable and invalid links and billing choices are rejected", 
   assert.equal((await s.cli("task", "link", id, "--pr", "42", "--ticket", "TICKET-1")).exitCode, 2);
   assert.equal((await s.cli("task", "update", id, "--billable", "yes")).exitCode, 2);
 });
+
+test("monthly snapshots survive corrections and removed configuration without being overwritten", async () => {
+  const s = fixture();
+  const block = await meeting(s, "alpha", "09:00", "10:00");
+  await run(s, "task", "start", "Private title");
+  const id = readEvents(s.eventsFile).at(-1).id;
+  await run(s, "task", "describe", id, "Planning");
+  await run(s, "task", "assign", id, "--block", block);
+  const args = ["--customer", "alpha", "--last-month"];
+  await run(s, "report", "save", ...args, "--billable");
+  assert.match(await run(s, "report", "diff", ...args), /changed: false/);
+  await run(s, "task", "describe", id, "Revised");
+  assert.match(await run(s, "report", "diff", ...args), /Revised/);
+  await run(s, "task", "update", id, "--billable", "false");
+  assert.match(await run(s, "report", "diff", ...args), /deltaHours: -1/);
+  assert.equal((await s.cli("report", "save", ...args)).exitCode, 2);
+  writeFileSync(join(s.env.HOURS_AXI_CONFIG_DIR, "config.json"), "{}");
+  const saved = await run(
+    s,
+    "report",
+    "show",
+    "--saved",
+    "--month",
+    "2026-11",
+    "--customer",
+    "alpha",
+  );
+  assert.match(saved, /Planning/);
+  assert.doesNotMatch(saved, /Private title|Revised/);
+  assert.equal(
+    (await s.cli("report", "show", "--customer", "../alpha", "--last-month")).exitCode,
+    2,
+  );
+});

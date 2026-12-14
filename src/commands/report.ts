@@ -1,3 +1,4 @@
+import { monthlyCommand } from "./monthly.js";
 import type { AxiCliCommand } from "axi-sdk-js";
 import { parseCommand } from "../args.js";
 import { validation } from "../errors.js";
@@ -10,6 +11,8 @@ import { addDays, dayKey, duration, monthRange, parseDay, weekStart } from "../t
 
 export const REPORT_HELP = [
   "usage: hours-axi report [--week | --last-week | --month [YYYY-MM] | --last-month | --day <day> | --from <day> --to <day>] [--project <name>] [--customer <id>] [--billable] [--by day|project|task|customer] [--detail] [--format toon|csv]",
+  "       hours-axi report save|show|diff --customer <id> (--month YYYY-MM | --last-month)",
+  "  save [--billable] freezes monthly lines locally once, only when asked. show [--saved] reads them. diff compares with live data using the saved billing scope.",
   "flags:",
   "  --week: This Monday-to-Sunday week (default)",
   "  --last-week: The previous Monday-to-Sunday week",
@@ -33,6 +36,7 @@ export const REPORT_HELP = [
 
 export function reportCommand(deps: Deps): AxiCliCommand<undefined> {
   return (args) => {
+    if (args.length && !args[0].startsWith("-")) return monthlyCommand(deps, args);
     const { positionals, flags } = parseCommand("report", normalizeMonth(args), {
       week: { type: "boolean" },
       "last-week": { type: "boolean" },

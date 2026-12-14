@@ -33,3 +33,7 @@ Directory paths and branch names can say more than you might expect, like a clie
 Starting a task saves its id, title, project, optional ticket, and the working directory when the project was detected. Starting and resuming can record a session id. Completions, customer descriptions and typed notes are separate timestamped events. Task notes are internal summaries, available through task history. They stay out of ordinary block notes and customer descriptions. Keep secrets out of both.
 
 Task updates store category, billing choices and block assignments in the local log. Task links store just a PR number, commit hash or ticket id. Linking never contacts another service. The detailed report includes these references. Customer names and project lists live in local configuration.
+
+## Saved reports
+
+When explicitly requested, `report save --customer alpha --last-month` writes a local snapshot under `reports/alpha/YYYY-MM.json` in the data directory. It records the customer, billing scope, rounding settings, task descriptions, daily allocations, block ids and totals. It excludes internal notes and task titles. Saving never overwrites an existing month. Use `report show` with the same customer and month to read it even if the configuration changes. Use `report diff` to compare against current data. Changed lines appear as a removal and an addition.
