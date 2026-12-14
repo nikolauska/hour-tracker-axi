@@ -4,7 +4,15 @@ import { join } from "node:path";
 import { AxiError } from "axi-sdk-js";
 import type { Config } from "./blocks.js";
 
+export interface Customer {
+  name: string;
+  projects: string[];
+  roundMinutes?: number;
+  defaultBillable?: boolean;
+  reportLanguage?: string;
+}
 export interface Settings extends Config {
+  customers?: Record<string, Customer>;
   // Repo name → name used in reports, for when the reporting tool expects client/project codes.
   projects: Record<string, string>;
 }
@@ -88,6 +96,36 @@ export function loadSettings(env: Env = process.env): Settings {
     throw new AxiError("config branchRefs must be true or false", "CONFIG_ERROR", [
       `Fix branchRefs in ${path}`,
     ]);
+  }
+  if (settings.customers !== undefined) {
+    const invalid = () =>
+      new AxiError("invalid customers configuration", "CONFIG_ERROR", [
+        `Check customer names, unique projects, rounding and billing in ${path}`,
+      ]);
+    if (!isObject(settings.customers)) throw invalid();
+    const seen = new Set<string>();
+    for (const [id, c] of Object.entries(settings.customers)) {
+      if (
+        !/^[a-z0-9_-]+$/i.test(id) ||
+        !isObject(c) ||
+        typeof c.name !== "string" ||
+        !c.name.trim() ||
+        !Array.isArray(c.projects) ||
+        !c.projects.length ||
+        (c.roundMinutes !== undefined &&
+          (!Number.isInteger(c.roundMinutes) || c.roundMinutes < 1)) ||
+        (c.defaultBillable !== undefined && typeof c.defaultBillable !== "boolean") ||
+        (c.reportLanguage !== undefined && typeof c.reportLanguage !== "string")
+      )
+        throw invalid();
+      c.projects = c.projects.map((p) => {
+        if (typeof p !== "string" || !p.trim()) throw invalid();
+        const project = Object.hasOwn(expanded, p) ? expanded[p] : p;
+        if (seen.has(project)) throw invalid();
+        seen.add(project);
+        return project;
+      });
+    }
   }
   return settings;
 }

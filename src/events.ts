@@ -90,6 +90,9 @@ export type TaskEvent = { v: 1; ts: string; type: "task"; id: string } & (
     }
   | { action: "resume"; session?: string }
   | { action: "done" }
+  | { action: "link"; kind: "pr" | "commit" | "ticket"; ref: string }
+  | { action: "update"; billable?: boolean | "default"; category?: string }
+  | { action: "assign"; block: string; clear: boolean }
   | { action: "describe"; text: string }
   | { action: "note"; text: string; kind: (typeof kinds)[number]; ref?: string }
 );

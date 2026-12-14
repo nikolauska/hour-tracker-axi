@@ -10,6 +10,8 @@ export interface Task {
   ref: string;
   description: string;
   status: "active" | "done";
+  category: string;
+  billable?: boolean;
   history: TaskEvent[];
 }
 
@@ -25,12 +27,18 @@ export function tasksOf(state: State) {
         ref: e.ref ?? "",
         description: "",
         status: "active",
+        category: "",
         history: [],
       });
     }
     const task = tasks.get(e.id);
     if (!task) continue;
     task.history.push(e);
+    if (e.action === "update") {
+      if (e.billable !== undefined)
+        task.billable = e.billable === "default" ? undefined : e.billable;
+      if (e.category !== undefined) task.category = e.category;
+    }
     if (e.action === "describe") task.description = e.text;
     if (e.action === "done") task.status = "done";
     if (e.action === "resume") task.status = "active";

@@ -6,10 +6,19 @@ import { dayKey, duration } from "./time.js";
 
 // Split before overlap accounting. Applying the same percentage to a whole block
 // would undercredit a task that ran alone before a second session joined.
-function taskPieces(blocks: Block[], timelines: ReturnType<typeof taskSwitches>) {
+function taskPieces(state: State, tasks: ReturnType<typeof tasksOf>) {
+  const timelines = taskSwitches(tasks, state.events);
+  const overrides = new Map<string, string>();
+  for (const event of state.events) {
+    if (event.type === "task" && event.action === "assign") {
+      if (event.clear) overrides.delete(event.block);
+      else overrides.set(event.block, event.id);
+    }
+  }
   const pieces: Block[] = [];
   const sources = new Map<string, { block: string; task: string }>();
-  for (const block of blocks) {
+  for (const block of state.blocks) {
+    const override = tasks.get(overrides.get(block.id) ?? "");
     const changes = block.session ? timelines.get(block.project)?.get(block.session) : undefined;
     let start = block.start;
     let task = "unassigned";
@@ -19,6 +28,11 @@ function taskPieces(blocks: Block[], timelines: ReturnType<typeof taskSwitches>)
       pieces.push({ ...block, id, start, end });
       sources.set(id, { block: block.id, task });
       start = end;
+    }
+    if (override?.project === block.project) {
+      task = override.id;
+      emit(block.end);
+      continue;
     }
     for (const change of changes ?? []) {
       if (change.at >= block.end) break;
@@ -44,19 +58,34 @@ function distribute(units: number, weights: number[]) {
   return counts;
 }
 
-export function taskReport(state: State, days: DayRow[], from: string, to: string) {
+export function taskAllocations(state: State) {
   const tasks = tasksOf(state);
-  const { pieces, sources } = taskPieces(state.blocks, taskSwitches(tasks, state.events));
-  const groups = new Map<string, Map<string, { ms: number; blocks: Set<string> }>>();
-  for (const a of allocate(pieces)) {
-    if (a.day < from || a.day > to) continue;
+  const { pieces, sources } = taskPieces(state, tasks);
+  return allocate(pieces).map((a) => {
     const source = sources.get(a.blockId)!;
+    return { ...a, blockId: source.block, task: source.task };
+  });
+}
+
+export function taskReport(
+  state: State,
+  days: DayRow[],
+  from: string,
+  to: string,
+  allocations = taskAllocations(state),
+) {
+  const tasks = tasksOf(state);
+
+  const groups = new Map<string, Map<string, { ms: number; blocks: Set<string> }>>();
+  for (const a of allocations) {
+    if (a.day < from || a.day > to) continue;
+
     const key = a.day + "\0" + a.project;
     const group = groups.get(key) ?? new Map<string, { ms: number; blocks: Set<string> }>();
-    const entry = group.get(source.task) ?? { ms: 0, blocks: new Set<string>() };
+    const entry = group.get(a.task) ?? { ms: 0, blocks: new Set<string>() };
     entry.ms += a.ms;
-    entry.blocks.add(source.block);
-    group.set(source.task, entry);
+    entry.blocks.add(a.blockId);
+    group.set(a.task, entry);
     groups.set(key, group);
   }
   const totals = new Map<
@@ -134,7 +163,14 @@ export function taskReport(state: State, days: DayRow[], from: string, to: strin
         refs: b.refs,
       };
     });
-  return { rows, daily, blocks, notes, review };
+  const links = rows.flatMap(
+    ({ id }) =>
+      tasks
+        .get(id)
+        ?.history.flatMap((e) => (e.action === "link" ? [{ id, kind: e.kind, ref: e.ref }] : [])) ??
+      [],
+  );
+  return { rows, daily, blocks, notes, links, review };
 }
 
 export function taskCsv(rows: ReturnType<typeof taskReport>["rows"]) {

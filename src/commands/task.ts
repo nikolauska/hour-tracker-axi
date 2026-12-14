@@ -6,7 +6,7 @@ import { eventsPath } from "../config.js";
 import { validation } from "../errors.js";
 import { appendEvent, type TaskEvent } from "../events.js";
 import { detectProject } from "../project.js";
-import { loadState, type Deps } from "../state.js";
+import { findBlock, loadState, type Deps } from "../state.js";
 import { recentSessions, requireTask, selectSession, summary, tasksOf } from "../tasks.js";
 
 export const TASK_HELP =
@@ -17,6 +17,9 @@ export const TASK_HELP =
     '  start "<title>" [--project <name>] [--ref <ticket>] [--session <id>]',
     "  resume <id> [--session <id>] | done <id> | show <id> [--history]",
     '  describe <id> "<customer-facing description>"',
+    "  link <id> --pr <number> | --commit <hash> | --ticket <id>  Save a reference without fetching it",
+    "  update <id> [--category <text>] [--billable true|false|default]  Only change billing when asked",
+    "  assign <id> --block <id> [--clear]  Override a whole block, including manual time, only when asked",
     "Find existing tasks first. Start or resume selects work in one session without starting a timer.",
     "Use --session or HOURS_AXI_SESSION_ID when multiple sessions are active. With no recent session, resume once tracking starts.",
     "Switching leaves the previous task open. done closes the task across sessions. resume reopens it.",
@@ -34,6 +37,9 @@ export function taskCommand(deps: Deps): AxiCliCommand<undefined> {
       start: { project: string, ref: string, session: string },
       resume: { session: string },
       done: {},
+      link: { pr: string, commit: string, ticket: string },
+      update: { billable: string, category: string },
+      assign: { block: string, clear: boolean },
       describe: {},
       show: { history: boolean },
     };
@@ -66,7 +72,10 @@ export function taskCommand(deps: Deps): AxiCliCommand<undefined> {
               t.title,
               t.ref,
               t.description,
-              ...t.history.flatMap((e) => (e.action === "note" ? [e.text, e.ref ?? ""] : [])),
+              t.category,
+              ...t.history.flatMap((e) =>
+                e.action === "note" ? [e.text, e.ref ?? ""] : e.action === "link" ? [e.ref] : [],
+              ),
             ].some((value) => value.toLowerCase().includes(text.toLowerCase())),
         )
         .map(summary);
@@ -101,19 +110,84 @@ export function taskCommand(deps: Deps): AxiCliCommand<undefined> {
       if (action === "show")
         return {
           ...summary(task),
+          category: task.category,
+          billable: task.billable ?? "default",
+          links: task.history.flatMap((e) =>
+            e.action === "link" ? [{ kind: e.kind, ref: e.ref }] : [],
+          ),
           ...(flags.history
             ? {
                 history: task.history.map((e) => ({
                   ts: e.ts,
                   action: e.action,
-                  kind: e.action === "note" ? e.kind : "",
-                  text: "text" in e ? e.text : "",
+                  kind: "kind" in e ? e.kind : "",
+                  text:
+                    "text" in e
+                      ? e.text
+                      : e.action === "assign"
+                        ? (e.clear ? "clear " : "") + e.block
+                        : e.action === "update"
+                          ? [e.category, e.billable].filter((v) => v !== undefined).join(" ")
+                          : "",
                   ref: "ref" in e ? (e.ref ?? "") : "",
                 })),
               }
             : {}),
         };
-      if (action === "describe") event = { ...base, id, action, text: rest.join(" ").trim() };
+      if (action === "link") {
+        const kind = flags.pr ? "pr" : flags.ticket ? "ticket" : "commit";
+        const ref = String(flags[kind]);
+        if (
+          Object.keys(flags).length !== 1 ||
+          !(
+            kind === "pr"
+              ? /^[1-9]\d*$/
+              : kind === "commit"
+                ? /^[a-f0-9]{7,64}$/i
+                : /^[a-z0-9_-]+$/i
+          ).test(ref)
+        )
+          validation("expected one PR number, commit hash or ticket id", hint);
+        event = { ...base, id, action, kind, ref };
+      } else if (action === "update") {
+        const { billable, category } = flags;
+        if (
+          (!category && !billable) ||
+          (billable !== undefined && !["true", "false", "default"].includes(String(billable)))
+        )
+          validation("expected --category or --billable true|false|default", hint);
+        event = {
+          ...base,
+          id,
+          action,
+          category: category as string | undefined,
+          billable:
+            billable === undefined
+              ? undefined
+              : billable === "default"
+                ? "default"
+                : billable === "true",
+        };
+      } else if (action === "assign") {
+        const block = findBlock(state, String(flags.block));
+        if (!block || block.project !== task.project)
+          validation("expected a block in the same project", hint);
+        const previous = state.events.findLast(
+          (e) => e.type === "task" && e.action === "assign" && e.block === block.id,
+        );
+        if (
+          flags.clear &&
+          !(
+            previous?.type === "task" &&
+            previous.action === "assign" &&
+            previous.id === id &&
+            !previous.clear
+          )
+        )
+          validation("no matching assignment", hint);
+        event = { ...base, id, action, block: block.id, clear: !!flags.clear };
+      } else if (action === "describe")
+        event = { ...base, id, action, text: rest.join(" ").trim() };
       else if (action === "resume")
         event = { ...base, id, action, session: selectSession(state, task.project, now, session) };
       else event = { ...base, id, action: "done" };

@@ -76,3 +76,25 @@ Use `hours-axi report --last-month --by task` for totals or `hours-axi report --
 A selection applies from its timestamp until another selection in the same project and session or completion. It can span idle gaps, but only recorded work counts. Older blocks, manual entries and stretches with no selection appear as unassigned. A task switch splits the activity before applying overlap rules. Corrections and dropped blocks affect the result just as in ordinary reports.
 
 Each rounded daily project total is divided into whole rounding steps in proportion to credited time. Tasks receive their whole steps first, then leftover steps go to the largest fractional shares, breaking ties in row order. Displayed hundredths of an hour are distributed the same way so the rows add up. A short task may receive zero rounded hours. Check the unrounded durations before invoicing.
+
+### Customer and billing rules
+
+In `config.json`, group projects by customer. Use repository names or their configured report names. Each project can belong to one customer.
+
+```json
+{
+  "customers": {
+    "alpha": {
+      "name": "Alpha",
+      "projects": ["alpha", "beta"],
+      "roundMinutes": 30,
+      "defaultBillable": true,
+      "reportLanguage": "en"
+    }
+  }
+}
+```
+
+Customer reports use the customer's rounding step when configured. Other reports keep the global step. The language is a preference for the agent writing descriptions. A task billing choice applies to its entire history. Use `task update <id> --billable default` to return to the customer default. The default also covers unassigned time. Without either choice, time stays visible in regular reports and is excluded by `--billable`. Filtering happens after overlap splitting and before daily rounding.
+
+With user approval, `task assign <id> --block <id>` assigns a whole block in the same project, including meetings or historical time. It overrides any switches in that block. Add `--clear` to undo the assignment. An assignment follows the block id only while the project matches.

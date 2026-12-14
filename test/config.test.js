@@ -44,3 +44,27 @@ test("roundMode must be nearest or up", () => {
   assert.equal(loadSettings(withConfig('{"roundMode": "up"}')).roundMode, "up");
   assert.throws(() => loadSettings(withConfig('{"roundMode": "down"}')), { code: "CONFIG_ERROR" });
 });
+
+test("customers cannot share aliased projects or use invalid billing settings", () => {
+  for (const extra of [
+    { projects: ["A"] },
+    { projects: ["beta"], defaultBillable: "false" },
+    { projects: ["beta"], roundMinutes: 0 },
+  ]) {
+    assert.throws(
+      () =>
+        loadSettings(
+          withConfig(
+            JSON.stringify({
+              projects: { alpha: "A" },
+              customers: {
+                alpha: { name: "Alpha", projects: ["alpha"] },
+                beta: { name: "Beta", ...extra },
+              },
+            }),
+          ),
+        ),
+      /invalid customers/,
+    );
+  }
+});

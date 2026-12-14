@@ -15,7 +15,7 @@ const COMMANDS: Record<string, string> = {
     "Describe the work in the current block (agents: run at task start, on direction change, and at the end)",
   "blocks [--day <day>] [--all]":
     "List a day's blocks with ids, times, notes and refs; --all includes dropped ones",
-  "report [--week|--last-week|--month [YYYY-MM]|--last-month|--day|--from --to] [--project] [--by] [--detail] [--format]":
+  "report [--week|--last-week|--month [YYYY-MM]|--last-month|--day|--from --to] [--project] [--customer] [--billable] [--by] [--detail] [--format]":
     "Rounded hours per day and project, as TOON or pasteable CSV",
   "edit <id> [--start] [--end] [--project] [--note] [--ref]":
     "Correct a block (only when the user asks)",
@@ -33,7 +33,7 @@ const NOTES = [
   "Use note --kind intent at task start, --kind progress on changes, and --kind outcome for results",
   "Plain block notes end up in the user's hour report: plain outcome-focused words, a ticket id via --ref when there is one, no secrets",
   "A block is a stretch of activity in one session; pauses longer than the idle gap (default 15 min) end it",
-  "edit, drop, restore, add and setup change the user's hours or settings: run them only when the user asks",
+  "task assign, billing changes, edit, drop, restore, add and setup change the user's hours or settings: run them only when the user asks",
   "Empty results say so with their scope, e.g. `0 blocks on <day>`",
   "Exit codes: 0 success, 1 operational failure, 2 invalid usage",
   "Run `hours-axi <command> --help` for a command's flags and notes",

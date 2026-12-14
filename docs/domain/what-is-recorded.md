@@ -31,3 +31,5 @@ Directory paths and branch names can say more than you might expect, like a clie
 ## Task history
 
 Starting a task saves its id, title, project, optional ticket, and the working directory when the project was detected. Starting and resuming can record a session id. Completions, customer descriptions and typed notes are separate timestamped events. Task notes are internal summaries, available through task history. They stay out of ordinary block notes and customer descriptions. Keep secrets out of both.
+
+Task updates store category, billing choices and block assignments in the local log. Task links store just a PR number, commit hash or ticket id. Linking never contacts another service. The detailed report includes these references. Customer names and project lists live in local configuration.

@@ -1,14 +1,15 @@
 import type { AxiCliCommand } from "axi-sdk-js";
 import { parseCommand } from "../args.js";
 import { validation } from "../errors.js";
+import { customerFor, reportingScope } from "../customers.js";
 import { projectName } from "../blocks.js";
 import { taskCsv, taskReport } from "../task-report.js";
-import { buildReport, byProject, toCsv, toProjectCsv } from "../report.js";
+import { csvCell, buildReport, byProject, toCsv, toProjectCsv } from "../report.js";
 import { loadState, type Deps } from "../state.js";
 import { addDays, dayKey, duration, monthRange, parseDay, weekStart } from "../time.js";
 
 export const REPORT_HELP = [
-  "usage: hours-axi report [--week | --last-week | --month [YYYY-MM] | --last-month | --day <day> | --from <day> --to <day>] [--project <name>] [--by day|project|task] [--detail] [--format toon|csv]",
+  "usage: hours-axi report [--week | --last-week | --month [YYYY-MM] | --last-month | --day <day> | --from <day> --to <day>] [--project <name>] [--customer <id>] [--billable] [--by day|project|task|customer] [--detail] [--format toon|csv]",
   "flags:",
   "  --week: This Monday-to-Sunday week (default)",
   "  --last-week: The previous Monday-to-Sunday week",
@@ -17,6 +18,9 @@ export const REPORT_HELP = [
   "  --day <day>: One day: today, yesterday or YYYY-MM-DD",
   "  --from <day> --to <day>: Inclusive range of local days",
   "  --project <name>: Only this project; the repo name or the report name from config",
+  "  --customer <id>: Include configured projects and use the customer's rounding step",
+  "  --billable: Only explicitly billable tasks or time covered by a true customer default, before rounding",
+  "  --by customer: Summarize configured customers using their rounding, including unmapped projects separately",
   "  --by day|project|task: Daily project rows (default), project totals or task totals including unassigned time",
   "  --detail: Task totals plus daily shares, internal notes and review issues (TOON only). Never send directly to customers.",
   "  --format toon|csv: csv prints the same rows for pasting into a reporting tool",
@@ -37,6 +41,8 @@ export function reportCommand(deps: Deps): AxiCliCommand<undefined> {
       day: { type: "string" },
       from: { type: "string" },
       to: { type: "string" },
+      customer: { type: "string" },
+      billable: { type: "boolean" },
       detail: { type: "boolean" },
       by: { type: "string" },
       format: { type: "string" },
@@ -47,8 +53,11 @@ export function reportCommand(deps: Deps): AxiCliCommand<undefined> {
     const [from, to] = range(flags, deps.now());
     const by = flags.by ?? (flags.detail ? "task" : "day");
     const format = (flags.format as string | undefined) ?? "toon";
-    if (by !== "day" && by !== "project" && by !== "task")
-      validation("--by must be day, project or task", "Run `hours-axi report --by project`");
+    if (by !== "day" && by !== "project" && by !== "task" && by !== "customer")
+      validation(
+        "--by must be day, project, customer or task",
+        "Run `hours-axi report --by project`",
+      );
     if (format !== "toon" && format !== "csv")
       validation("--format must be toon or csv", "Run `hours-axi report --format csv`");
 
@@ -57,12 +66,63 @@ export function reportCommand(deps: Deps): AxiCliCommand<undefined> {
         "--detail needs task grouping and TOON",
         "Run `hours-axi report --last-month --detail`",
       );
-    const state = loadState(deps);
+    const raw = loadState(deps);
+    const customer = flags.customer as string | undefined;
+    const scoped =
+      customer !== undefined || flags.billable || by === "customer"
+        ? reportingScope(raw, customer, !!flags.billable)
+        : undefined;
+    const state = scoped?.state ?? raw;
+    const context = {
+      ...(customer !== undefined
+        ? {
+            customer,
+            name: scoped?.config?.name,
+            reportLanguage: scoped?.config?.reportLanguage ?? "en",
+          }
+        : {}),
+      ...(flags.billable ? { billable: true } : {}),
+    };
     const project =
       flags.project === undefined ? undefined : projectName(state.settings, String(flags.project));
+    if (by === "customer") {
+      const groups = Map.groupBy(
+        state.allocations.filter(
+          (a) => (!project || a.project === project) && a.day >= from && a.day <= to,
+        ),
+        (a) => customerFor(state.settings, a.project),
+      );
+      const rows = Array.from(groups, ([id, allocations]) => {
+        const c = id === undefined ? undefined : state.settings.customers?.[id];
+        const settings = {
+          ...state.settings,
+          roundMinutes: c?.roundMinutes ?? state.settings.roundMinutes,
+        };
+        const r = buildReport({ ...state, allocations, settings }, from, to);
+        return {
+          customer: id ?? "(unmapped)",
+          name: c?.name ?? "",
+          hours: r.totalHours,
+          exact: duration(r.exactMs),
+        };
+      });
+      if (format === "csv")
+        return [
+          "customer,name,hours,exact",
+          ...rows.map((r) =>
+            [r.customer, r.name, r.hours.toFixed(2), r.exact].map(csvCell).join(","),
+          ),
+        ].join("\n");
+      return { range: { from, to }, ...context, rows: rows.length ? rows : "0 tracked hours" };
+    }
     const report = buildReport(state, from, to, project);
     if (by === "task") {
-      const result = taskReport(state, report.rows, from, to);
+      const result = taskReport(state, report.rows, from, to, scoped?.selected);
+      const billing = result.rows.map((r) => ({
+        project: r.project,
+        id: r.id,
+        billable: scoped?.billing(r.project, r.id) ?? "unspecified",
+      }));
       if (format === "csv") return taskCsv(result.rows);
       if (result.rows.length)
         return {
@@ -70,6 +130,8 @@ export function reportCommand(deps: Deps): AxiCliCommand<undefined> {
           ...(project === undefined ? {} : { project }),
           total: { hours: report.totalHours, exact: duration(report.exactMs) },
           ...(flags.detail ? result : { rows: result.rows }),
+          ...context,
+          ...(scoped ? { billing } : {}),
           help: ["Run `hours-axi task show <id> --history` for context across months"],
         };
     }
@@ -81,11 +143,13 @@ export function reportCommand(deps: Deps): AxiCliCommand<undefined> {
     if (report.rows.length === 0)
       return {
         range: range_,
+        ...context,
         ...(project === undefined ? {} : { project }),
         rows: `0 tracked hours${scope} from ${from} to ${to}`,
       };
     return {
       range: range_,
+      ...context,
       ...(project === undefined ? {} : { project }),
       total: { hours: report.totalHours, exact: duration(report.exactMs) },
       rows:
