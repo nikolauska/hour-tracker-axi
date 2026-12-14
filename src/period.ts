@@ -1,0 +1,80 @@
+import { validation } from "./errors.js";
+import { addDays, dayKey, monthRange, parseDay, weekStart } from "./time.js";
+export const periodFlags = {
+  week: { type: "boolean" },
+  "last-week": { type: "boolean" },
+  month: { type: "string" },
+  "last-month": { type: "boolean" },
+  day: { type: "string" },
+  from: { type: "string" },
+  to: { type: "string" },
+} as const;
+export function range(
+  flags: Record<string, string | boolean | undefined>,
+  now: number,
+): [string, string] {
+  const chosen = ["week", "last-week", "month", "last-month", "day", "from"].filter(
+    (k) => flags[k] !== undefined,
+  );
+  if (chosen.length > 1)
+    validation(
+      "pick one range: --week, --last-week, --month, --last-month, --day or --from/--to",
+      "Run `hours-axi report --help`",
+    );
+  if (flags.to !== undefined && flags.from === undefined)
+    validation("--to needs --from", "Run `hours-axi report --from <day> --to <day>`");
+  if (flags["last-week"]) {
+    const start = addDays(weekStart(now), -7);
+    return [start, addDays(start, 6)];
+  }
+  if (flags.month !== undefined) {
+    const month = flags.month === CURRENT ? dayKey(now).slice(0, 7) : String(flags.month);
+    const days = monthRange(month);
+    if (!days) validation("--month must be YYYY-MM", "Run `hours-axi report --month 2026-01`");
+    return days;
+  }
+  if (flags["last-month"]) {
+    const [first] = monthRange(dayKey(now).slice(0, 7)) as [string, string];
+    return monthRange(addDays(first, -1).slice(0, 7)) as [string, string];
+  }
+  if (flags.day !== undefined) {
+    const day = dayFlag(String(flags.day), "--day", now);
+    return [day, day];
+  }
+  if (flags.from !== undefined) {
+    const from = dayFlag(String(flags.from), "--from", now);
+    const to = flags.to === undefined ? from : dayFlag(String(flags.to), "--to", now);
+    if (to < from)
+      validation("--to is before --from", "Run `hours-axi report --from <day> --to <later day>`");
+    return [from, to];
+  }
+  const start = weekStart(now);
+  return [start, addDays(start, 6)];
+}
+
+function dayFlag(value: string, flag: string, now: number): string {
+  const day = parseDay(value, now);
+  if (!day)
+    validation(`${flag} must be today, yesterday or YYYY-MM-DD`, "Run `hours-axi report --help`");
+  return day;
+}
+
+const CURRENT = "current";
+
+// --month takes an optional value, which node:util parseArgs can't express, so the bare
+// flag is rewritten to mean the current month before parsing.
+export function normalizeMonth(args: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] !== "--month") {
+      out.push(args[i]);
+      continue;
+    }
+    const next = args[i + 1];
+    if (next !== undefined && !next.startsWith("--")) {
+      out.push(`--month=${next}`);
+      i++;
+    } else out.push(`--month=${CURRENT}`);
+  }
+  return out;
+}

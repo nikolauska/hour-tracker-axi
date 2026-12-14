@@ -1,3 +1,4 @@
+import { queryCommand } from "./commands/query.js";
 import { readFile } from "node:fs/promises";
 import { runAxiCli, type AxiCliCommand } from "axi-sdk-js";
 import { taskCommand } from "./commands/task.js";
@@ -27,6 +28,8 @@ export async function run(argv: string[], options: RunOptions = {}): Promise<voi
     cwd: options.cwd ?? process.cwd(),
   };
   const commands: Record<string, AxiCliCommand<undefined>> = {
+    review: queryCommand(deps, "review"),
+    search: queryCommand(deps, "search"),
     task: taskCommand(deps),
     setup: setupCommand(deps),
     add: addCommand(deps),

@@ -2,12 +2,15 @@ import type { AxiCliCommand } from "axi-sdk-js";
 import { parseCommand } from "../args.js";
 import { validation } from "../errors.js";
 import { loadState, type Deps } from "../state.js";
-import { addDays, clock, duration, localMidnight, parseDay } from "../time.js";
+import { periodFlags, range, normalizeMonth } from "../period.js";
+import { projectName } from "../blocks.js";
+import { addDays, clock, duration, localMidnight, dayKey } from "../time.js";
 
 export const BLOCKS_HELP = [
-  "usage: hours-axi blocks [--day today|yesterday|YYYY-MM-DD] [--all]",
+  "usage: hours-axi blocks [--day <day> | --last-month | --month [YYYY-MM] | --from <day> --to <day>] [--project <name>] [--all]",
   "flags:",
   "  --day <day>: Local day to list; defaults to today",
+  "  --project <name>: Limit to one project. Report date flags are accepted. Each local day has its own credited share.",
   "  --all: Also list dropped blocks, marked dropped: true, so they can be restored",
   "notes:",
   "  time is the block's credited share: overlap with another project's block is split evenly",
@@ -17,57 +20,55 @@ export const BLOCKS_HELP = [
 
 export function blocksCommand(deps: Deps): AxiCliCommand<undefined> {
   return (args) => {
-    const { positionals, flags } = parseCommand("blocks", args, {
-      day: { type: "string" },
+    const { positionals, flags } = parseCommand("blocks", normalizeMonth(args), {
+      ...periodFlags,
+      project: { type: "string" },
       all: { type: "boolean" },
     });
     if (positionals.length)
       validation(`unexpected argument: ${positionals[0]}`, "Run `hours-axi blocks --help`");
-    const day = parseDay((flags.day as string | undefined) ?? "today", deps.now());
-    if (!day)
-      validation(
-        "--day must be today, yesterday or YYYY-MM-DD",
-        "Run `hours-axi blocks --day 2026-01-31`",
-      );
-
+    if (!Object.keys(periodFlags).some((k) => flags[k] !== undefined)) flags.day = "today";
+    const [from, to] = range(flags, deps.now());
     const state = loadState(deps);
-    const credited = new Map<string, number>();
-    for (const a of state.allocations) {
-      if (a.day === day) credited.set(a.blockId, (credited.get(a.blockId) ?? 0) + a.ms);
+    const project =
+      flags.project === undefined ? undefined : projectName(state.settings, String(flags.project));
+    const scope = from === to ? { day: from } : { range: { from, to } };
+    const byId = new Map(state.blocks.map((b) => [b.id, b]));
+    const pieces = state.allocations
+      .filter((a) => a.day >= from && a.day <= to)
+      .map((a) => ({ day: a.day, block: byId.get(a.blockId)!, ms: a.ms, dropped: false }));
+    if (flags.all) {
+      for (const block of state.dropped) {
+        for (
+          let day = dayKey(Math.max(block.start, localMidnight(from)));
+          day <= to && localMidnight(day) < block.end;
+          day = addDays(day, 1)
+        ) {
+          pieces.push({ day, block, ms: 0, dropped: true });
+        }
+      }
     }
-    const rows = state.blocks
-      .filter((b) => credited.has(b.id))
-      .map((b) => ({
+    const rows = pieces
+      .filter((p) => project === undefined || p.block.project === project)
+      .map(({ day, block: b, ms, dropped }) => ({
+        ...(from === to ? {} : { day }),
         id: b.id,
         project: b.project,
-        start: clock(b.start),
-        end: clock(b.end),
-        time: duration(credited.get(b.id) ?? 0),
+        start: clock(Math.max(b.start, localMidnight(day))),
+        end: b.end >= localMidnight(addDays(day, 1)) ? "24:00" : clock(b.end),
+        time: duration(ms),
         note: b.notes.join("; ") || "(none)",
         ref: b.refs.join(", ") || "(none)",
         manual: b.manual,
-        ...(flags.all ? { dropped: false } : {}),
+        ...(flags.all ? { dropped } : {}),
       }));
-    if (flags.all) {
-      const [from, to] = [localMidnight(day), localMidnight(addDays(day, 1))];
-      for (const b of state.dropped.filter((b) => b.start < to && b.end > from)) {
-        rows.push({
-          id: b.id,
-          project: b.project,
-          start: clock(b.start),
-          end: clock(b.end),
-          time: "0m",
-          note: b.notes.join("; ") || "(none)",
-          ref: b.refs.join(", ") || "(none)",
-          manual: b.manual,
-          dropped: true,
-        });
-      }
-    }
-    if (rows.length === 0)
-      return { day, blocks: `0 ${flags.all ? "blocks, dropped or not," : "blocks"} on ${day}` };
+    if (!rows.length)
+      return {
+        ...scope,
+        blocks: `0 ${flags.all ? "blocks, dropped or not," : "blocks"} on ${from === to ? from : from + " to " + to}`,
+      };
     return {
-      day,
+      ...scope,
       blocks: rows,
       help: [
         'Run `hours-axi edit <id> --start HH:MM --end HH:MM --note "<text>" --project <name>` to fix a block (only when the user asks)',

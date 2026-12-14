@@ -98,3 +98,9 @@ In `config.json`, group projects by customer. Use repository names or their conf
 Customer reports use the customer's rounding step when configured. Other reports keep the global step. The language is a preference for the agent writing descriptions. A task billing choice applies to its entire history. Use `task update <id> --billable default` to return to the customer default. The default also covers unassigned time. Without either choice, time stays visible in regular reports and is excluded by `--billable`. Filtering happens after overlap splitting and before daily rounding.
 
 With user approval, `task assign <id> --block <id>` assigns a whole block in the same project, including meetings or historical time. It overrides any switches in that block. Add `--clear` to undo the assignment. An assignment follows the block id only while the project matches.
+
+### Reviewing a month
+
+Use `review --last-month --customer alpha` before billing. It flags missing context, identical task titles, generic descriptions, unmatched block notes, overlapping customer work and continuous agent blocks of at least four hours. These are prompts for review. They never remove time. Run an unfiltered review to include corrections that lost their target and cannot be attributed to a customer.
+
+Use `search "downloads" --last-month` to find evidence or `blocks --last-month --project alpha` to inspect credited time day by day. A block crossing midnight has the same id on both days. Its displayed times are clipped to each day. Corrections still affect the entire block.

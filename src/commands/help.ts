@@ -1,3 +1,4 @@
+import { REVIEW_HELP, SEARCH_HELP } from "./query.js";
 import { TASK_HELP } from "./task.js";
 import { ADD_HELP } from "./add.js";
 import { BLOCKS_HELP } from "./blocks.js";
@@ -9,12 +10,15 @@ import { SETUP_HELP } from "./setup.js";
 // Agent-facing usage lives here, not in the skill, so it can't drift from what the CLI does.
 const COMMANDS: Record<string, string> = {
   "(none)": "Show today's tracked time, the running block, and blocks without a note",
+  "search <text> [--last-month]": "Search internal notes, links and historical blocks",
+  "review [--last-month] [--customer]":
+    "Find missing context and time that needs review before billing",
   "task <action>":
     "Find, start, resume or complete work across sessions. See hours-axi task --help",
   'note "<what>"':
     "Describe the work in the current block (agents: run at task start, on direction change, and at the end)",
-  "blocks [--day <day>] [--all]":
-    "List a day's blocks with ids, times, notes and refs; --all includes dropped ones",
+  "blocks [--day <day>|--last-month] [--project] [--all]":
+    "List blocks with ids, times, notes and refs; --all includes dropped ones",
   "report [--week|--last-week|--month [YYYY-MM]|--last-month|--day|--from --to] [--project] [--customer] [--billable] [--by] [--detail] [--format]":
     "Rounded hours per day and project, as TOON or pasteable CSV",
   "report pdf|work": "Write a customer PDF or hours-pdf work file locally with --out",
@@ -64,6 +68,8 @@ export function topLevelHelp(): string {
 }
 
 const COMMAND_HELP: Record<string, string> = {
+  review: REVIEW_HELP,
+  search: SEARCH_HELP,
   task: TASK_HELP,
   setup: SETUP_HELP,
   add: ADD_HELP,
